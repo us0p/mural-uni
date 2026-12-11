@@ -124,11 +124,23 @@ go run ./cmd/api
 
 ## Deploy
 
-Every green CI run on `main` triggers `.github/workflows/cd.yml`. That workflow SSHes into the
-server through a Cloudflare Tunnel, authenticating with a Cloudflare Access service token. The
-deploy key is pinned to `scripts/remote-deploy.sh`, which checks out that exact commit and runs
-`deploy.sh`. One-time setup of the server, Cloudflare and GitHub: `scripts/setup-cd.sh`. To deploy
-by hand: `gh workflow run cd.yml --ref main`.
+Every green CI run on `main` triggers `.github/workflows/cd.yml`; `gh workflow run cd.yml --ref main`
+deploys `main` by hand. The workflow SSHes to `deploy.muraluni.com.br` through the server's Cloudflare
+Tunnel with the Access service token `mural-uni-github-deploy`, which expires 2027-12-11. The
+token, key, host key and hostname are secrets of the `production` GitHub environment.
+
+On the server:
+
+- **Checkout:** `/opt/mural-uni`, owned by the `deploy` user, with the gitignored `.env` and
+  `college-api-go/.env`. Compose names volumes after the folder (`mural-uni_*`), so keep that name.
+- **Deploy key:** pinned in `~deploy/.ssh/authorized_keys` to `scripts/remote-deploy.sh`. The script
+  accepts only a commit that is on `origin/main`, checks it out and runs `deploy.sh`. It prints a
+  rollback command if the deploy fails.
+- **Tunnel route:** `deploy.muraluni.com.br` → `ssh://localhost:22`, in `/etc/cloudflared/config.yml`.
+
+**When the token expires:** create a new service token, add it to the Access application
+`mural-uni deploy`, and update `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in the
+`production` environment.
 
 ## Adding a feature
 

@@ -3,7 +3,7 @@
 # Tunnel: the server exposes no inbound port, and Cloudflare Access only lets
 # in requests carrying the deploy service token.
 #
-# Setup (server, Cloudflare and GitHub): run scripts/setup-cd.sh, a step-by-step wizard.
+# Setup (server, Cloudflare and GitHub): see "Deploy" in college-api-go/README.md.
 # Secrets live in the "production" environment:
 #   DEPLOY_SSH_HOST            SSH hostname published by the tunnel (ssh.example.com)
 #   DEPLOY_SSH_USER            Unix user on the server (deploy)
