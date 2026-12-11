@@ -81,7 +81,7 @@ fi
 
 info "Building images and starting services..."
 # shellcheck disable=SC2086
-docker compose up -d --build $NO_CACHE
+docker compose up -d --build --remove-orphans $NO_CACHE
 
 # ── Health wait ──────────────────────────────────────────────────────────────
 
