@@ -58,9 +58,10 @@ if [ ! -f ".env" ]; then
   exit 1
 fi
 
-if [ ! -f "college-api/.env" ]; then
-  error "college-api/.env not found."
-  error "Create it with the required API environment variables (see college-api/.env.example if available)."
+if [ ! -f "college-api-go/.env" ]; then
+  error "college-api-go/.env not found."
+  error "Create it from the example and fill in the values:"
+  error "  cp college-api-go/.env.example college-api-go/.env"
   exit 1
 fi
 
@@ -80,7 +81,7 @@ fi
 
 info "Building images and starting services..."
 # shellcheck disable=SC2086
-docker compose up -d --build $NO_CACHE
+docker compose up -d --build --remove-orphans $NO_CACHE
 
 # ── Health wait ──────────────────────────────────────────────────────────────
 
@@ -108,6 +109,12 @@ while [ $ELAPSED -lt $TIMEOUT ]; do
   sleep $INTERVAL
   ELAPSED=$((ELAPSED + INTERVAL))
 done
+
+if [ $ELAPSED -ge $TIMEOUT ]; then
+  error "Services were still starting after ${TIMEOUT}s. Check logs:"
+  error "  docker compose logs"
+  exit 1
+fi
 
 # ── Status ───────────────────────────────────────────────────────────────────
 

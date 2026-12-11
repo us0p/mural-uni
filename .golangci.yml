@@ -1,0 +1,120 @@
+# golangci-lint v2 configuration shared by every Go module in the repository.
+# Run from a module directory: ../.bin/golangci-lint run --config ../.golangci.yml ./...
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+  build-tags: [integration] # also lint the Postgres integration tests
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - gosec          # security scanner (Go's equivalent of bandit)
+    - bodyclose      # unclosed HTTP response bodies
+    - sqlclosecheck  # unclosed sql rows/statements
+    - rowserrcheck   # unchecked rows.Err()
+    - noctx          # HTTP requests without context
+    - contextcheck   # non-inherited contexts
+    - errorlint      # errors.Is/As instead of == / type assertions
+    - nilerr         # returning nil when err != nil
+    - errname        # ErrXxx / XxxError naming
+    - gocritic
+    - revive
+    - misspell
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - copyloopvar
+    - intrange
+    - perfsprint
+    - prealloc
+    - depguard       # clean-architecture dependency rule (also enforced by internal/architecture)
+  settings:
+    depguard:
+      rules:
+        domain:
+          list-mode: strict
+          files: ["**/internal/domain/**"]
+          allow: [$gostd, mural-uni.local/college-api-go/internal/domain]
+        usecase:
+          list-mode: lax
+          files: ["**/internal/usecase/**", "!$test"]
+          deny:
+            - pkg: mural-uni.local/college-api-go/internal/adapter
+              desc: use cases must not depend on adapters
+            - pkg: mural-uni.local/college-api-go/internal/infrastructure
+              desc: use cases must not depend on infrastructure
+            - pkg: github.com/danielgtaylor/huma
+              desc: HTTP framework belongs to the rest adapter
+            - pkg: github.com/jackc/pgx
+              desc: database driver belongs to the postgres adapter
+            - pkg: net/http
+              desc: HTTP belongs to the rest adapter
+        adapter:
+          list-mode: lax
+          files: ["**/internal/adapter/**"]
+          deny:
+            - pkg: mural-uni.local/college-api-go/internal/infrastructure
+              desc: adapters must not depend on infrastructure
+        infrastructure:
+          list-mode: lax
+          files: ["**/internal/infrastructure/**"]
+          deny:
+            - pkg: mural-uni.local/college-api-go/internal/adapter
+              desc: infrastructure must not depend on adapters
+    gosec:
+      severity: low
+      confidence: low
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # readability over a few bytes per struct
+        - shadow         # `err` shadowing is idiomatic
+    gocritic:
+      enabled-tags: [diagnostic, performance, style]
+      disabled-checks:
+        - hugeParam
+        - unnamedResult
+        - whyNoLint
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: error-strings
+        - name: error-return
+        - name: error-naming
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: unused-parameter
+        - name: context-as-argument
+        - name: blank-imports
+    misspell:
+      locale: US
+      ignore-rules: [estagio] # Portuguese domain words
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling
+      - common-false-positives
+    rules:
+      # Tests use fixtures, fake secrets and ad-hoc HTTP calls.
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose, errcheck, unparam, revive, perfsprint, prealloc, usestdlibvars]
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - mural-uni.local/college-api-go
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false # never let one finding hide another on the same line

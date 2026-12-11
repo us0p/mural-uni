@@ -1,0 +1,48 @@
+# gitleaks configuration: secret-leak scanning for the whole repository.
+# Runs on staged changes in the pre-commit hook:
+#   .bin/gitleaks git --staged --config .gitleaks.toml --redact
+title = "mural-uni"
+
+[extend]
+useDefault = true
+
+# Project-specific rules on top of the defaults.
+[[rules]]
+id = "jwt-secret-assignment"
+description = "Hard-coded JWT signing secret"
+regex = '''(?i)\bjwt[_.-]?secret\b\s*[:=]\s*["']?([^\s"'${}]{16,})'''
+secretGroup = 1
+keywords = ["jwt"]
+
+[[rules]]
+id = "resend-api-key"
+description = "Resend API key"
+# Real keys look like re_<id>_<secret>; the inner underscore avoids matching
+# build hashes such as re_0243fb2d... in tsbuildinfo files.
+regex = '''\bre_[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}\b'''
+keywords = ["re_"]
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "Postgres connection string with an inline password"
+regex = '''postgres(?:ql)?://[^:\s/@]+:([^@\s]{4,})@'''
+secretGroup = 1
+keywords = ["postgres"]
+
+[allowlist]
+description = "Templates, test fixtures and lockfiles"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)go\.sum$''',
+  # Spring test profile with throwaway values (flagged in PLAN.md §5 to move out of src/main).
+  '''^college-api/src/main/resources/application-test\.yml$''', # retired Java app; still in git history
+]
+# Obvious placeholders and fixtures used in Go tests.
+regexes = [
+  '''test-only-secret''',
+  '''test-secret-key-''', # Spring test fixtures (application-test.yml, AuthControllerTest)
+  '''0123456789abcdef''',
+  '''p%40ss%2Fword''',
+  '''postgres://u:p@''',
+]

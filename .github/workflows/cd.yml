@@ -1,0 +1,126 @@
+# Continuous deployment. Runs after CI succeeds on main (or by hand) and
+# deploys that exact commit to the server over SSH through a Cloudflare
+# Tunnel: the server exposes no inbound port, and Cloudflare Access only lets
+# in requests carrying the deploy service token.
+#
+# Setup (server, Cloudflare and GitHub): see "Deploy" in college-api-go/README.md.
+# Secrets live in the "production" environment:
+#   DEPLOY_SSH_HOST            SSH hostname published by the tunnel (ssh.example.com)
+#   DEPLOY_SSH_USER            Unix user on the server (deploy)
+#   DEPLOY_SSH_KEY             private ed25519 key; its public half is a forced-command key
+#   DEPLOY_SSH_KNOWN_HOSTS     the server's host key line(s), so the host is verified
+#   CF_ACCESS_CLIENT_ID        Cloudflare Access service token ID
+#   CF_ACCESS_CLIENT_SECRET    Cloudflare Access service token secret
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; never cancel one half-way through.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARED_VERSION: 2026.12.0
+  CLOUDFLARED_SHA256: 55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
+
+jobs:
+  deploy:
+    name: Deploy to production
+    # Only a successful CI run of a push to main; workflow_run also fires for
+    # failed runs and for pull requests from branches named main in forks.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+    steps:
+      - name: Resolve commit to deploy
+        id: commit
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if [ "$REF" != refs/heads/main ]; then
+              echo "::error::Manual deploys must run from main (got $REF)."
+              exit 1
+            fi
+            sha="$DISPATCH_SHA"
+          else
+            sha="$RUN_SHA"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected commit id: $sha"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Install cloudflared ${{ env.CLOUDFLARED_VERSION }}
+        run: |
+          url="https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cloudflared" "$url"
+          echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/cloudflared" /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Configure SSH
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          for v in SSH_HOST SSH_USER SSH_KEY KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Secret for $v is missing from the production environment."
+              exit 1
+            fi
+          done
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 0600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The service token reaches cloudflared through TUNNEL_SERVICE_TOKEN_ID
+          # and TUNNEL_SERVICE_TOKEN_SECRET (set on the deploy step), so it is
+          # never written to disk or shown on a command line.
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName ${SSH_HOST}
+            User ${SSH_USER}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ProxyCommand /usr/local/bin/cloudflared access ssh --hostname %h
+            ServerAliveInterval 30
+            ServerAliveCountMax 6
+          EOF
+          chmod 0600 ~/.ssh/config
+
+      - name: Deploy ${{ steps.commit.outputs.sha }}
+        env:
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        # The server's authorized_keys pins this key to scripts/remote-deploy.sh,
+        # which receives the commit id as SSH_ORIGINAL_COMMAND and does nothing else.
+        run: ssh -T deploy-target "$SHA"
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/config

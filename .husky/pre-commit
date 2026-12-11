@@ -1,0 +1,8 @@
+# Pre-commit: secret scan on the staged diff, then format + lint staged files.
+root="$(git rev-parse --show-toplevel)"
+if [ ! -x "$root/.bin/gitleaks" ] || [ ! -x "$root/.bin/golangci-lint" ]; then
+  echo "Go tools missing. Run: ./scripts/install-go-tools.sh" >&2
+  exit 1
+fi
+"$root/.bin/gitleaks" git --staged --config "$root/.gitleaks.toml" --redact --no-banner
+pnpm exec lint-staged

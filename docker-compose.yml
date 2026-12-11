@@ -19,31 +19,20 @@ services:
     networks:
       - college-network
 
-  ollama:
-    build:
-      context: .
-      dockerfile: Dockerfile.ollama
-    volumes:
-      - ollamadata:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - college-network
-    restart: unless-stopped
-
   app:
     build:
       context: .
       dockerfile: Dockerfile.api
-    env_file: ./college-api/.env
+    env_file: ./college-api-go/.env
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
-      OLLAMA_ENABLED: "true"
-      OLLAMA_BASE_URL: http://ollama:11434
+      DOCUMENTS_STORAGE_PATH: /app/documents
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     ports:
       - "8080:8080"
     volumes:
@@ -51,11 +40,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      ollama:
-        condition: service_healthy
+      docdata-permissions:
+        condition: service_completed_successfully
     networks:
       - college-network
     restart: unless-stopped
+
+  # The API runs as the distroless "nonroot" user (uid 65532). The document
+  # volume was written by the old Java container as root, so hand it over once
+  # per start (cheap and idempotent).
+  docdata-permissions:
+    image: busybox:1.37
+    command: ["chown", "-R", "65532:65532", "/app/documents"]
+    volumes:
+      - docdata:/app/documents
+    restart: "no"
 
   frontend:
     build:
@@ -69,7 +68,8 @@ services:
     ports:
       - "3001:3000"
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     networks:
       - college-network
     restart: unless-stopped
@@ -81,4 +81,3 @@ networks:
 volumes:
   pgdata:
   docdata:
-  ollamadata:

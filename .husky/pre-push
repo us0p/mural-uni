@@ -1,0 +1,5 @@
+# Pre-push: full Go gate (format check, lint + gosec, race tests, govulncheck).
+if git diff --quiet "@{push}" HEAD -- college-api-go 2>/dev/null; then
+  exit 0 # nothing Go-related in the pushed commits
+fi
+./scripts/go-check.sh
