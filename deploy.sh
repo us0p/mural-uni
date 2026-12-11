@@ -110,6 +110,12 @@ while [ $ELAPSED -lt $TIMEOUT ]; do
   ELAPSED=$((ELAPSED + INTERVAL))
 done
 
+if [ $ELAPSED -ge $TIMEOUT ]; then
+  error "Services were still starting after ${TIMEOUT}s. Check logs:"
+  error "  docker compose logs"
+  exit 1
+fi
+
 # ── Status ───────────────────────────────────────────────────────────────────
 
 echo ""

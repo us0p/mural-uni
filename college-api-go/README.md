@@ -122,6 +122,14 @@ go run ./cmd/api
 # open http://localhost:8080/docs
 ```
 
+## Deploy
+
+Every green CI run on `main` triggers `.github/workflows/cd.yml`. That workflow SSHes into the
+server through a Cloudflare Tunnel, authenticating with a Cloudflare Access service token. The
+deploy key is pinned to `scripts/remote-deploy.sh`, which checks out that exact commit and runs
+`deploy.sh`. One-time setup of the server, Cloudflare and GitHub: `scripts/setup-cd.sh`. To deploy
+by hand: `gh workflow run cd.yml --ref main`.
+
 ## Adding a feature
 
 1. **Domain.** Put entities and value rules in `internal/domain`, for example field validation.
