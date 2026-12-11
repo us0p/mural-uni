@@ -1,12 +1,18 @@
-FROM public.ecr.aws/docker/library/maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /app
-COPY college-api/pom.xml college-api/checkstyle.xml ./
-RUN mvn dependency:go-offline -q
-COPY college-api/src ./src
-RUN mvn package -DskipTests -q
+# college-api (Go). Build context: repository root.
+# Migrations are embedded in the binary; `/api healthcheck` serves container healthchecks.
+FROM golang:1.26.12-alpine AS build
+WORKDIR /src
+COPY college-api-go/go.mod college-api-go/go.sum ./
+RUN go mod download
+COPY college-api-go/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
+# Document storage mount point, owned by the runtime user so a fresh named
+# volume inherits that ownership.
+RUN mkdir -p /out/documents
 
-FROM public.ecr.aws/amazoncorretto/amazoncorretto:21
-WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/api /api
+COPY --from=build --chown=65532:65532 /out/documents /app/documents
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+USER nonroot:nonroot
+ENTRYPOINT ["/api"]

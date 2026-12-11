@@ -58,9 +58,10 @@ if [ ! -f ".env" ]; then
   exit 1
 fi
 
-if [ ! -f "college-api/.env" ]; then
-  error "college-api/.env not found."
-  error "Create it with the required API environment variables (see college-api/.env.example if available)."
+if [ ! -f "college-api-go/.env" ]; then
+  error "college-api-go/.env not found."
+  error "Create it from the example and fill in the values:"
+  error "  cp college-api-go/.env.example college-api-go/.env"
   exit 1
 fi
 

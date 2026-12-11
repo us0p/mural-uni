@@ -1,0 +1,22 @@
+{
+  "name": "mural-uni",
+  "private": true,
+  "description": "Repository tooling: git hooks (husky) and staged-file checks (lint-staged). Application code lives in college-api-go/ (Go API) and college-front/ (Next.js).",
+  "packageManager": "pnpm@11.1.3",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "setup": "pnpm install && ./scripts/install-go-tools.sh",
+    "lint:go": "cd college-api-go && ../.bin/golangci-lint run --config ../.golangci.yml ./...",
+    "fmt:go": "cd college-api-go && ../.bin/golangci-lint fmt --config ../.golangci.yml ./...",
+    "test:go": "cd college-api-go && go test -race ./...",
+    "check:go": "./scripts/go-check.sh",
+    "secrets": ".bin/gitleaks git --config .gitleaks.toml --redact --verbose"
+  },
+  "devDependencies": {
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0"
+  }
+}

@@ -24,3 +24,9 @@ __v0_jsx-dev-runtime.ts
 # Editor
 .vscode/
 .DS_Store
+
+# Go / repo tooling
+.bin/
+college-api-go/bin/
+college-api-go/coverage.out
+college-api-go/.documents/
